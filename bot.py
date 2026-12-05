@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+from reading_layers import reading_layers, load_layer
 import discord
 from discord import app_commands
 from source import (InputError, refs, indices, parse_reference, reference_label,
@@ -15,7 +16,7 @@ def chapter_title(first, last):
     chapters = list(dict.fromkeys(r.split(':')[0] for r in refs[indices[first]:indices[last]+1]))
     return ' • '.join(f'Sura {ch}, {CHAPTER_NAMES[int(ch)]}' for ch in chapters)
 
-def passage_text_pages(first, last):
+def passage_text_pages(first, last, arabic=True, transliteration=True):
     """Format subtitles, verses and italic notes without a duplicate reference title."""
     corpus = text_corpus()
     sections = []
@@ -33,6 +34,8 @@ def passage_text_pages(first, last):
         elif heading:
             sections.append((heading, 'subtitle'))
         sections.append((f'**[{ref}]** ' + entry['text'], 'plain'))
+        for label, value in reading_layers(ref, arabic, transliteration):
+            sections.append((f'**{label} [{ref}]**\n' + value, 'plain'))
         for note in entry['notes']:
             if note['text'] not in seen:
                 seen.add(note['text']); notes.append(note['text'])
@@ -64,8 +67,10 @@ render_lock = asyncio.Lock()
 
 class Reader(discord.Client):
     async def setup_hook(self):
+        await asyncio.to_thread(load_layer, 'arabic')
+        await asyncio.to_thread(load_layer, 'translit')
         await tree.sync(guild=GUILD)
-        print('Quran Reader server-wide-2026-11-15: Quran text, headings, footnotes, semantic search, ranges, appendices and saved study progress. Server:', GUILD.id, flush=True)
+        print('Quran Reader multilingual-2026-12-01: Quran text, headings, footnotes, semantic search, ranges, appendices and saved study progress. Server:', GUILD.id, flush=True)
 
 client = Reader(intents=discord.Intents(guilds=True,guild_messages=True,message_content=True),allowed_mentions=NO_MENTIONS)
 tree = app_commands.CommandTree(client)
@@ -77,10 +82,10 @@ async def render(kind, first, last, page):
             return await asyncio.to_thread(render_passage, first, last, page)
         return await asyncio.to_thread(render_appendix, first, page)
 
-async def panel(kind,first,last,owner,page=0):
+async def panel(kind,first,last,owner,page=0,arabic=True,transliteration=True):
     if kind == 'quran':
         async with render_lock:
-            pages = await asyncio.to_thread(passage_text_pages, first, last)
+            pages = await asyncio.to_thread(passage_text_pages, first, last, arabic, transliteration)
         total = len(pages)
         image = None
     else:
@@ -93,7 +98,7 @@ async def panel(kind,first,last,owner,page=0):
     else:
         embed.set_image(url='attachment://reading.png')
     if kind == 'quran':
-        footer = 'Quran: The Final Testament'
+        footer = 'English: Rashad Khalifa • Arabic/transliteration: Tanzil.net • Transliteration is a reading aid'
         if total > 1: footer += f' • Page {page+1} of {total}'
         embed.set_footer(text=footer)
     else:
@@ -120,13 +125,30 @@ async def panel(kind,first,last,owner,page=0):
                 return await it.response.send_message('Start your own appendix with /appendix.', ephemeral=True)
             await it.response.defer()
             try:
-                e,f,w = await panel(kind,nf,nl,owner,np)
+                e,f,w = await panel(kind,nf,nl,owner,np,arabic,transliteration)
                 await it.edit_original_response(embed=e,attachments=[f] if f is not None else [],view=w)
                 view.stop()
             except Exception:
                 logging.exception('Reader navigation failed')
                 await it.followup.send('Could not load that page. Please run the command again.',ephemeral=True)
         button.callback=move; view.add_item(button)
+    if kind == 'quran':
+        for layer, enabled in [('Arabic', arabic), ('Transliteration', transliteration)]:
+            toggle = discord.ui.Button(label=('Hide ' if enabled else 'Show ') + layer)
+            async def change_layer(it, selected=layer):
+                await it.response.defer()
+                try:
+                    e, f, w = await panel(kind, first, last, owner, 0,
+                        not arabic if selected == 'Arabic' else arabic,
+                        not transliteration if selected == 'Transliteration' else transliteration)
+                    await it.edit_original_response(embed=e, attachments=[], view=w)
+                    view.stop()
+                except Exception:
+                    logging.exception('Reading layer toggle failed')
+                    await it.followup.send('Could not change the reading display. Please try again.', ephemeral=True)
+            toggle.callback = change_layer
+            view.add_item(toggle)
+        view.add_item(discord.ui.Button(label='Reading sources', url='https://unitedsubmittersinternational.org/chapter-1'))
     if kind=='appendix':
         download=discord.ui.Button(label='Download PDF')
         async def send_pdf(it):
@@ -151,7 +173,7 @@ async def on_message(m):
         try: await m.channel.send('Could not display the passage. Check that the reader has Attach Files permission and try again.')
         except discord.HTTPException: pass
 
-@tree.command(name='quran',description='Read a verse or verse range from the English edition.',guild=GUILD)
+@tree.command(name='quran',description='Read verses with English, Arabic, and transliteration.',guild=GUILD)
 @app_commands.describe(verse='Chapter:verse or chapter:first-last, for example 1:1-7')
 async def quran(it:discord.Interaction,verse:str):
     if it.guild_id!=GUILD.id:

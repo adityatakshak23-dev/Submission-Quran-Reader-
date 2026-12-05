@@ -24,3 +24,10 @@ The supplied English book is bundled locally. The reader shows images cropped fr
 5. Test `q1:1-7`, `/appendix number:2`, `/study_update verse:1:1-7`, then `/study_latest`.
 
 The bot needs View Channel, Send Messages, Embed Links and Attach Files in the configured reading chats. Existing `GUILD_ID` and `READER_CHANNEL_IDS` overrides remain supported. Default reading channels are the four existing VC text chats. The study command names differ from the verification bot's study commands to avoid confusion. Existing verification tickets, roles, and records are untouched.
+
+## Arabic and transliteration (December 2026)
+Verse cards now show the existing English text plus Arabic and transliteration. Hide/Show buttons apply to the current reading panel and persist while navigating it; changing a layer returns to page one. Notes and study tracking are unchanged.
+
+The repository bundles the complete source files as arabic.txt and translit.txt in the repository root; the Docker build validates their pinned SHA-256 checksums. Runtime reading works entirely from these bundled files, without scripture API calls. The complete Tanzil sources and copyright notices are retained. Arabic is the Tanzil Uthmani reading text, not the Code 19 counting edition. Transliteration is a non-commercial pronunciation aid, not a translation; source HTML emphasis is removed for Discord display. The existing English reference index controls which verses appear (Chapter 9 ends at 127). Source opening Basmalahs remain unchanged.
+
+Sources: https://tanzil.net/docs/Text_License and https://tanzil.net/trans/ . To validate locally, run `python reading_layers.py`. To change source data, review both files and explicitly update the pinned checksums.
