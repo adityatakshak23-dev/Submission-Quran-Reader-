@@ -1,0 +1,6 @@
+This is an update for adityatakshak23-dev/Submission-Quran-Reader-, not a complete bot.
+Replace/add these files in the existing repository, retaining all other files. Include reading_sources and tests folders.
+Commit to the branch used by Railway. Keep existing environment variables and persistent volume.
+Arabic/transliteration data is bundled, so deployment does not depend on downloading it from the website.
+After deployment, test q1:1-7 and both Hide/Show controls. Verify study commands still work.
+Local source-integrity and pagination tests passed; the live Discord deployment has not been tested.

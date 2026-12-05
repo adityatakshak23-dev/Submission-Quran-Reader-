@@ -10,7 +10,7 @@ from html.parser import HTMLParser
 import hashlib
 import urllib.request
 
-DATA = Path(__file__).parent
+DATA = Path(__file__).parent / 'reading_sources'
 CHECKSUMS = {'arabic': 'bf4f57b968d03f4131c070b1e285da9be0e0a108a21c910e872801ca273312c8', 'translit': '8c20d95e484534e921cd2e0d2546aab7f5300090c0bd76697095b3ca1db1e01d'}
 BASE = 'https://unitedsubmittersinternational.org/books/reading-sources/'
 

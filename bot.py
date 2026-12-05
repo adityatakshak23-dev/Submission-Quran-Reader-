@@ -16,7 +16,7 @@ def chapter_title(first, last):
     chapters = list(dict.fromkeys(r.split(':')[0] for r in refs[indices[first]:indices[last]+1]))
     return ' • '.join(f'Sura {ch}, {CHAPTER_NAMES[int(ch)]}' for ch in chapters)
 
-def passage_text_pages(first, last, arabic=True, transliteration=True):
+def passage_text_pages(first, last, arabic=False, transliteration=False):
     """Format subtitles, verses and italic notes without a duplicate reference title."""
     corpus = text_corpus()
     sections = []
@@ -82,7 +82,7 @@ async def render(kind, first, last, page):
             return await asyncio.to_thread(render_passage, first, last, page)
         return await asyncio.to_thread(render_appendix, first, page)
 
-async def panel(kind,first,last,owner,page=0,arabic=True,transliteration=True):
+async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False):
     if kind == 'quran':
         async with render_lock:
             pages = await asyncio.to_thread(passage_text_pages, first, last, arabic, transliteration)
