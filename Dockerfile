@@ -4,7 +4,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY reading_layers.py bot.py source.py study.py search.py reading.pdf locations.json quran_text.json ./
 COPY appendices ./appendices
-COPY reading_sources ./reading_sources
+COPY arabic.txt translit.txt ./reading_sources/
 # Download the embedding model and index the supplied edition during build.
 # At runtime, searches run locally using these cached files.
 RUN python reading_layers.py
