@@ -184,6 +184,113 @@ async def quran(it:discord.Interaction,verse:str):
     e,f,w=await panel('quran',first,last,it.user.id)
     await it.edit_original_response(embed=e,attachments=[f] if f is not None else [],view=w)
 
+INITIAL_GROUPS = (
+    ('الم', 'Alef Lam Meem', (2, 3, 29, 30, 31, 32)),
+    ('المص', 'Alef Lam Meem Saad', (7,)),
+    ('الر', 'Alef Lam Ra', (10, 11, 12, 14, 15)),
+    ('المر', 'Alef Lam Meem Ra', (13,)),
+    ('كهيعص', 'Kaf Ha Ya Ayn Saad', (19,)),
+    ('طه', 'Ta Ha', (20,)),
+    ('طسم', 'Ta Seen Meem', (26, 28)),
+    ('طس', 'Ta Seen', (27,)),
+    ('يس', 'Ya Seen', (36,)),
+    ('ص', 'Saad', (38,)),
+    ('حم', 'Hha Meem', (40, 41, 43, 44, 45, 46)),
+    ('حم / عسق', 'Hha Meem / Ayn Seen Qaf', (42,)),
+    ('ق', 'Qaf', (50,)),
+    ('ن', 'Noon', (68,)),
+)
+INITIAL_COUNTS = (
+    ('Alef Lam Meem', '2–3, 29–32', 19_874),
+    ('Alef Lam Meem Saad', '7', 5_320),
+    ('Alef Lam Ra', '10–12, 14–15', 9_462),
+    ('Alef Lam Meem Ra', '13', 1_482),
+    ('Kaf Ha Ya Ayn Saad', '19', 798),
+    ('Ya Seen', '36', 285),
+    ('Saad', '7, 19, 38', 152),
+    ('Hha Meem', '40–46', 2_147),
+    ('Ayn Seen Qaf', '42', 209),
+    ('Qaf', '42 and 50', 114),
+    ('Noon', '68', 133),
+    ('Overlapping Ha, Ta Ha, Ta Seen and Ta Seen Meem', '19–20, 26–28', 1_767),
+)
+INITIALS_APPENDIX_URL = 'https://submission.org/App1.html'
+
+
+@tree.command(name='initials-about', description='Learn what the Quranic initials are.', guild=GUILD)
+async def initials_about(it: discord.Interaction):
+    embed = discord.Embed(
+        title='About the Quranic initials',
+        url=INITIALS_APPENDIX_URL,
+        description=(
+            'Twenty-nine suras open with combinations drawn from fourteen Arabic letters. '
+            'Chapter 42 has two sets, in verses 1 and 2.\n\n'
+            'In Appendix 1 of Quran: The Final Testament, Rashad Khalifa presents the '
+            'frequency of these letters as part of the mathematical structure he calls Code 19.'
+        ),
+    )
+    embed.add_field(
+        name='Read the passages',
+        value=(
+            'Type `Q10:1`, `Q12:1`, `Q13:1` or `Q15:1` to read openings that refer to proofs of the scripture. '
+            'For God’s challenge to produce a sura like it, see `Q2:23`, `Q10:38` and `Q11:13`.'
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name='Explore further',
+        value='Use `/initials-list` for the chapter index or `/initials-counts` for the published totals.',
+        inline=False,
+    )
+    await it.response.send_message(embed=embed)
+
+
+@tree.command(name='initials-list', description='List the 29 chapters with Quranic initials.', guild=GUILD)
+async def initials_list(it: discord.Interaction):
+    chapter_rows = sorted(
+        (chapter, letters, name)
+        for letters, name, chapters in INITIAL_GROUPS
+        for chapter in chapters
+    )
+    lines = [
+        f'**{chapter}. {CHAPTER_NAMES[chapter]}** · {letters} · {name}'
+        for chapter, letters, name in chapter_rows
+    ]
+    embed = discord.Embed(
+        title='Chapters with Quranic initials',
+        url=INITIALS_APPENDIX_URL,
+        description='\n'.join(lines),
+    )
+    embed.set_footer(text='Type Q42:1-2 to read both sets of initials in chapter 42.')
+    await it.response.send_message(embed=embed)
+
+
+@tree.command(name='initials-counts', description='Show the initial counts published in Appendix 1.', guild=GUILD)
+async def initials_counts(it: discord.Interaction):
+    lines = [
+        f'**{name}** (suras {chapters}) · **{total:,} = 19 × {total // 19:,}**'
+        for name, chapters, total in INITIAL_COUNTS
+    ]
+    embed = discord.Embed(
+        title='Quranic initial counts',
+        url=INITIALS_APPENDIX_URL,
+        description=(
+            'Totals published by Rashad Khalifa in Appendix 1. Some groups overlap. '
+            'The bot displays these reference figures as published.\n\n' + '\n'.join(lines)
+        ),
+    )
+    embed.add_field(
+        name='Sources',
+        value=(
+            f'[Appendix 1]({INITIALS_APPENDIX_URL}) · '
+            '[Later recount notes](https://submission.org/miracle.html) · '
+            '[Quran Inspector](https://submission.org/Q-Inspector.html)'
+        ),
+        inline=False,
+    )
+    await it.response.send_message(embed=embed)
+
+
 @tree.command(name='appendix',description='Read an appendix or see the index of all 38.',guild=GUILD)
 @app_commands.describe(number='Choose 1–38, or leave blank for the index')
 async def appendix(it:discord.Interaction,number:app_commands.Range[int,1,38]=None):
