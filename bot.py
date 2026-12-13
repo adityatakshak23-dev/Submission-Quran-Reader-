@@ -7,6 +7,7 @@ import discord
 from discord import app_commands
 from source import (InputError, refs, indices, parse_reference, reference_label,
                     render_passage, render_appendix, appendix_path, text_corpus)
+import study
 
 # Reader display is kept here so older source.py files remain compatible.
 # English chapter names from the bundled edition.
@@ -17,7 +18,7 @@ def chapter_title(first, last):
     return ' • '.join(f'Sura {ch}, {CHAPTER_NAMES[int(ch)]}' for ch in chapters)
 
 def passage_text_pages(first, last, arabic=False, transliteration=False):
-    """Format subtitles, verses and italic notes without a duplicate reference title."""
+    """Return each page with the last verse reached by the end of that page."""
     corpus = text_corpus()
     sections = []
     notes = []
@@ -30,18 +31,19 @@ def passage_text_pages(first, last, arabic=False, transliteration=False):
             marker = re.search(r'In the [Nn]ame|No Basmalah|\[Last Sura Revealed\]', heading)
             heading = heading[marker.start():] if marker else ''
             if heading:
-                sections.append((heading, 'plain'))
+                sections.append((heading, 'plain', None))
         elif heading:
-            sections.append((heading, 'subtitle'))
-        sections.append((f'**[{ref}]** ' + entry['text'], 'plain'))
+            sections.append((heading, 'subtitle', None))
+        sections.append((f'**[{ref}]** ' + entry['text'], 'plain', ref))
         for label, value in reading_layers(ref, arabic, transliteration):
-            sections.append((f'**{label} [{ref}]**\n' + value, 'plain'))
+            sections.append((f'**{label} [{ref}]**\n' + value, 'plain', None))
         for note in entry['notes']:
             if note['text'] not in seen:
                 seen.add(note['text']); notes.append(note['text'])
-    sections.extend((n, 'note') for n in notes)
+    sections.extend((n, 'note', None) for n in notes)
     pages = []; current = ''
-    for text, style in sections:
+    reached = None
+    for text, style, verse in sections:
         if style == 'note':
             text = text.replace('*', r'\*').replace('_', r'\_')
         elif style == 'subtitle':
@@ -56,9 +58,12 @@ def passage_text_pages(first, last, arabic=False, transliteration=False):
             if style == 'note': chunk = '*' + chunk + '*'
             elif style == 'subtitle': chunk = '`' + chunk + '`'
             if current and len(current) + len(chunk) + 2 > 3800:
-                pages.append(current); current = ''
+                pages.append((current, reached)); current = ''
             current += ('\n\n' if current else '') + chunk
-    if current: pages.append(current)
+            # Headings and notes can mention other references. Only advance on verse text.
+            if verse is not None:
+                reached = verse
+    if current: pages.append((current, reached))
     return pages
 
 GUILD = discord.Object(id=int(os.getenv('GUILD_ID', '911268076933230662')))
@@ -70,7 +75,7 @@ class Reader(discord.Client):
         await asyncio.to_thread(load_layer, 'arabic')
         await asyncio.to_thread(load_layer, 'translit')
         await tree.sync(guild=GUILD)
-        print('Quran Reader multilingual-2026-12-01: Quran text, headings, footnotes, semantic search, ranges, appendices and saved study progress. Server:', GUILD.id, flush=True)
+        print('Quran Reader: Save Quran Study and /study_resume ready. Server:', GUILD.id, flush=True)
 
 client = Reader(intents=discord.Intents(guilds=True,guild_messages=True,message_content=True),allowed_mentions=NO_MENTIONS)
 tree = app_commands.CommandTree(client)
@@ -94,7 +99,7 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False)
     title=chapter_title(first,last) if kind=='quran' else (f'Appendix {first}' if first is not None else 'Appendix index')
     embed=discord.Embed(title=title,description='Quran: The Final Testament · English')
     if kind == 'quran':
-        embed.description = pages[page]
+        embed.description, reached = pages[page]
     else:
         embed.set_image(url='attachment://reading.png')
     if kind == 'quran':
@@ -119,7 +124,13 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False)
                 next_first, next_last = refs[max(0, start)], refs[min(len(refs)-1, end)]
             next_page = -1 if delta < 0 else 0
             label = 'Previous verses' if delta < 0 else 'Next verses'
-        button = discord.ui.Button(label=label, disabled=not valid)
+            if width == 1:
+                label = 'Previous verse' if delta < 0 else 'Next verse'
+                if valid and delta > 0:
+                    label = f'Continue at {next_first}'
+        button = discord.ui.Button(label=label, disabled=not valid, row=0)
+        if kind == 'quran' and delta > 0 and valid:
+            button.style = discord.ButtonStyle.primary
         async def move(it, nf=next_first, nl=next_last, np=next_page):
             if kind == 'appendix' and it.user.id != owner:
                 return await it.response.send_message('Start your own appendix with /appendix.', ephemeral=True)
@@ -134,7 +145,7 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False)
         button.callback=move; view.add_item(button)
     if kind == 'quran':
         for layer, enabled in [('Arabic', arabic), ('Transliteration', transliteration)]:
-            toggle = discord.ui.Button(label=('Hide ' if enabled else 'Show ') + layer)
+            toggle = discord.ui.Button(label=('Hide ' if enabled else 'Show ') + layer, row=1)
             async def change_layer(it, selected=layer):
                 await it.response.defer()
                 try:
@@ -148,7 +159,20 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False)
                     await it.followup.send('Could not change the reading display. Please try again.', ephemeral=True)
             toggle.callback = change_layer
             view.add_item(toggle)
-        view.add_item(discord.ui.Button(label='Reading sources', url='https://unitedsubmittersinternational.org/chapter-1'))
+        save = discord.ui.Button(label='Save Quran Study', style=discord.ButtonStyle.success,
+                                 row=2, disabled=reached is None)
+
+        async def save_passage(it):
+            if first == last:
+                return await save_study(it, first, last)
+            # Opening the form needs an immediate reply. Recheck access on submit.
+            if not await study_access(it, refresh=False):
+                return await it.response.send_message(STUDY_DENIED, ephemeral=True)
+            await it.response.send_modal(StudyStop(first, last, reached))
+
+        save.callback = save_passage
+        view.add_item(save)
+        view.add_item(discord.ui.Button(label='Reading sources', row=2, url='https://unitedsubmittersinternational.org/chapter-1'))
     if kind=='appendix':
         download=discord.ui.Button(label='Download PDF')
         async def send_pdf(it):
@@ -334,8 +358,10 @@ study_lock = asyncio.Lock()
 STUDY_HOST_IDS = {int(v.strip()) for v in os.getenv('STUDY_HOST_IDS', '').split(',') if v.strip().isdigit()}
 
 STUDY_ROLE_IDS = {int(v.strip()) for v in os.getenv('STUDY_ROLE_IDS', '').split(',') if v.strip().isdigit()}
+STUDY_DENIED = ('Only study hosts and administrators can save the group’s place. '
+                'Use `/study_resume` to read or `/study_access` to check your access.')
 
-async def study_access(it):
+async def study_access(it, *, refresh=True):
     if it.guild_id != GUILD.id:
         return False
     if it.user.id in STUDY_HOST_IDS or it.permissions.administrator:
@@ -343,7 +369,7 @@ async def study_access(it):
     if it.guild and it.guild.owner_id == it.user.id:
         return True
     member = it.user
-    if it.guild:
+    if refresh and it.guild:
         try:
             member = await it.guild.fetch_member(it.user.id)
         except discord.HTTPException:
@@ -357,39 +383,99 @@ async def study_access_command(it: discord.Interaction):
     allowed = await study_access(it)
     roles = ', '.join(f'{r.name} ({r.id})' for r in getattr(it.user, 'roles', []) if not r.is_default()) or 'None'
     await it.followup.send(
-        f'Reader v8 | Study update allowed: {allowed}\n'
+        f'Study update allowed: {allowed}\n'
         f'Your user ID: {it.user.id}\n'
         f'Discord Administrator permission: {it.permissions.administrator}\n'
         f'Roles: {roles}'[:1900], ephemeral=True)
 
+class StudyStop(discord.ui.Modal, title='Save Quran Study'):
+    def __init__(self, first, last, reached):
+        super().__init__(timeout=300)
+        self.first, self.last = first, last
+        self.stop = discord.ui.TextInput(
+            label=f'Last verse read in {reference_label(first, last)}',
+            default=reached, placeholder='Chapter:verse', max_length=16,
+        )
+        self.add_item(self.stop)
+
+    async def on_submit(self, it: discord.Interaction):
+        try:
+            start, stop = parse_reference(self.stop.value)
+            if start != stop or not indices[self.first] <= indices[stop] <= indices[self.last]:
+                raise InputError('Outside the selected passage')
+        except InputError:
+            return await it.response.send_message(
+                f'Enter one verse from **{reference_label(self.first, self.last)}**. Nothing was saved.',
+                ephemeral=True)
+        await save_study(it, self.first, stop)
+
+
+async def save_study(it: discord.Interaction, first: str, last: str, *, manual=False):
+    # A component defer must create a private reply, never edit the shared card.
+    await it.response.defer(ephemeral=True, thinking=True)
+    if not await study_access(it):
+        return await it.followup.send(STUDY_DENIED, ephemeral=True)
+    try:
+        async with study_lock:
+            entry = await asyncio.to_thread(study.record_passage, first, last, it.user.id,
+                                            skip_repeat=not manual)
+    except (OSError, ValueError, KeyError, TypeError):
+        logging.exception('Study save failed')
+        return await it.followup.send('Could not save your place. Ask an admin to check the reader’s study storage.', ephemeral=True)
+    await it.followup.send(
+        f"Saved **{entry['passage']}** for Grand Quran Study. "
+        f"Use `/study_resume` to reopen **{entry['last_verse']}**.", ephemeral=True)
+
+
 @tree.command(name='study_update', description='Host: save the verse or range actually read in Quran study.', guild=GUILD)
 @app_commands.describe(verse='Last passage read, for example 1:1-7 or 2:225')
 async def study_update(it: discord.Interaction, verse: str):
-    if it.guild_id != GUILD.id:
-        return await it.response.send_message('Use this in Submission.', ephemeral=True)
-    await it.response.defer(ephemeral=True)
-    if not await study_access(it):
-        return await it.followup.send('Study access is not configured for your account. Run /study_access and send its result to the bot maintainer.', ephemeral=True)
     try:
-        parse_reference(verse)
+        first, last = parse_reference(verse)
     except InputError as exc:
-        return await it.followup.send(str(exc), ephemeral=True)
-    from study import record
-    async with study_lock:
-        entry = record(verse, it.user.id)
-    await it.followup.send(f"Saved study passage: **{entry['passage']}**. Last verse read: **{entry['last_verse']}**.", ephemeral=True)
+        return await it.response.send_message(str(exc), ephemeral=True)
+    await save_study(it, first, last, manual=True)
+
+
+async def latest_study(it):
+    if it.guild_id != GUILD.id:
+        await it.response.send_message('Use this in Submission.', ephemeral=True)
+        return None
+    try:
+        async with study_lock:
+            history = (await asyncio.to_thread(study.load))['history']
+        if history:
+            entry = history[-1]
+            if entry['last_verse'] not in indices:
+                raise ValueError('Unknown study verse')
+            return entry
+    except (OSError, ValueError, KeyError, TypeError):
+        logging.exception('Could not load study progress')
+        await it.response.send_message('Could not read the saved study. Ask an admin to check the reader’s study storage.', ephemeral=True)
+        return None
+    await it.response.send_message(
+        'No study saved yet. A host can tap **Save Quran Study** under a verse or use `/study_update`.',
+        ephemeral=True)
+    return None
+
+
+@tree.command(name='study_resume', description='Retrieve the last verse read in Grand Quran Study and continue reading.', guild=GUILD)
+async def study_resume(it: discord.Interaction):
+    entry = await latest_study(it)
+    if entry is None:
+        return
+    await it.response.defer()
+    verse = entry['last_verse']
+    embed, _, view = await panel('quran', verse, verse, it.user.id)
+    embed.set_author(name=f'Grand Quran Study · Last verse read {verse}')
+    await it.edit_original_response(embed=embed, view=view)
 
 @tree.command(name='study_latest', description='Show the latest saved Quran study passage.', guild=GUILD)
 async def study_latest(it: discord.Interaction):
-    if it.guild_id != GUILD.id:
-        return await it.response.send_message('Use this in Submission.', ephemeral=True)
-    from study import load
-    async with study_lock:
-        history = load()['history']
-    if not history:
-        return await it.response.send_message('No study passage saved in this reader yet. A host can use /study_update.', ephemeral=True)
-    entry = history[-1]
-    embed = discord.Embed(title='Latest Grand Quran Study', description=f"Passage read: **{entry['passage']}**\nLast verse read: **{entry['last_verse']}**")
+    entry = await latest_study(it)
+    if entry is None:
+        return
+    embed = discord.Embed(title='Latest Grand Quran Study', description=f"Passage read: **{entry['passage']}**\nLast verse read: **{entry['last_verse']}**\nOpen the verse with `/study_resume`.")
     embed.set_footer(text='Saved ' + entry['recorded_at'])
     await it.response.send_message(embed=embed)
 
