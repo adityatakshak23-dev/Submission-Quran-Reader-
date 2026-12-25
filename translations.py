@@ -1,7 +1,7 @@
-"""Reviewed, local translations based on Rashad Khalifa's English edition.
+"""Local Khalifa-based editions, with explicit reviewed/unreviewed status.
 
-No machine translation, scripture API, or fallback to another translator.
-Only complete, explicitly approved language packs enter the language menu.
+Complete draft packs may be enabled without claiming a linguistic review.
+No automatic translation, runtime scripture API, or fallback to another edition.
 """
 from dataclasses import dataclass
 from functools import lru_cache
@@ -28,7 +28,9 @@ LANGUAGES = {
     'pt': ('Português', False),
 }
 ALIASES = {'english': 'en', 'italian': 'it', 'italiano': 'it',
-           'persian': 'fa', 'farsi': 'fa', 'فارسی': 'fa'}
+           'persian': 'fa', 'farsi': 'fa', 'فارسی': 'fa',
+           'french': 'fr', 'français': 'fr', 'francais': 'fr',
+           'spanish': 'es', 'español': 'es', 'espanol': 'es'}
 DATA = Path(os.getenv('READER_TRANSLATIONS_DIR', Path(__file__).parent / 'translations'))
 
 
@@ -38,6 +40,9 @@ class Edition:
     translator: str
     source_url: str
     verses: dict
+    review_status: str = 'reviewed'
+    machine_translated: bool = False
+    publisher: str = ''
 
     @property
     def label(self):
@@ -46,6 +51,21 @@ class Edition:
     @property
     def rtl(self):
         return LANGUAGES[self.code][1]
+
+    @property
+    def unreviewed(self):
+        return self.review_status == 'unreviewed'
+
+    @property
+    def menu_label(self):
+        return self.label + (' · Unreviewed' if self.unreviewed else '')
+
+    @property
+    def status_note(self):
+        if self.unreviewed:
+            return ('Unreviewed machine translation — corrections pending' if self.machine_translated
+                    else 'Unreviewed translation — corrections pending')
+        return 'Reviewed edition'
 
 
 def _unique_object(pairs):
@@ -69,11 +89,28 @@ def read_pack(path, code):
     data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_unique_object)
     if not isinstance(data, dict):
         raise ValueError('Language pack must be an object')
-    if data.get('schema_version') != 1 or data.get('language') != code:
+    version = data.get('schema_version')
+    if type(version) is not int or version not in (1, 2) or data.get('language') != code:
         raise ValueError('Wrong schema version or language')
-    if data.get('basis') != 'rashad-khalifa-english' or data.get('approved') is not True:
-        raise ValueError('Only approved Rashad Khalifa-based editions may be loaded')
-    _text(data.get('reviewed_by'), 'reviewer', 200)
+    if data.get('basis') != 'rashad-khalifa-english':
+        raise ValueError('Only Rashad Khalifa-based editions may be loaded')
+    status = 'reviewed' if version == 1 else data.get('review_status')
+    if status not in ('reviewed', 'unreviewed'):
+        raise ValueError('Missing or invalid review status')
+    if version == 2 and data.get('enabled') is not True:
+        raise ValueError('Language pack is not enabled')
+    if status == 'reviewed':
+        if data.get('approved') is not True:
+            raise ValueError('Reviewed editions must be approved')
+        _text(data.get('reviewed_by'), 'reviewer', 200)
+    elif data.get('approved') is not False or data.get('reviewed_by') not in ('', None):
+        raise ValueError('Unreviewed editions must not claim approval or a reviewer')
+    machine = data.get('machine_translated', False)
+    if type(machine) is not bool:
+        raise ValueError('Machine translation status must be a boolean')
+    publisher = data.get('publisher', '')
+    if not isinstance(publisher, str) or len(publisher) > 150:
+        raise ValueError('Invalid publisher')
     translator = _text(data.get('translator'), 'translator', 150)
     _text(data.get('edition'), 'edition', 200)
     _text(data.get('reuse_permission'), 'reuse permission', 2000)
@@ -96,7 +133,7 @@ def read_pack(path, code):
             if not isinstance(note, dict):
                 raise ValueError('Invalid note at ' + ref)
             _text(note.get('text'), 'note at ' + ref)
-    return Edition(code, translator, url, verses)
+    return Edition(code, translator, url, verses, status, machine, publisher)
 
 
 @lru_cache(maxsize=1)
@@ -119,6 +156,6 @@ def edition(language='en'):
     result = catalog().get(code)
     if result is None:
         available = ', '.join(item.label for item in catalog().values())
-        raise InputError('That translation is not installed and approved yet. '
+        raise InputError('That translation is not installed yet. '
                          'Available: ' + available + '. Use /quran_languages for details.')
     return result

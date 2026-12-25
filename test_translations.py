@@ -23,6 +23,13 @@ def pack(code='it'):
     }
 
 
+def draft_pack(code='fa', machine=False):
+    data = pack(code)
+    data.update(schema_version=2, enabled=True, approved=False, review_status='unreviewed',
+                reviewed_by='', machine_translated=machine, publisher='Synthetic fixture')
+    return data
+
+
 def interaction():
     return SimpleNamespace(user=SimpleNamespace(id=42), guild_id=bot.GUILD.id,
                            response=AsyncMock(), followup=AsyncMock(),
@@ -138,6 +145,53 @@ class TranslationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await bot.quran_language_choices(interaction(), 'Persian'), [])
         with self.assertRaises(InputError):
             translations.edition('../it')
+
+    async def test_explicit_draft_persian_reads_with_status_and_keeps_english_default(self):
+        self.install('fa', draft_pack())
+        english, _, _ = await bot.panel('quran', '1:1', '1:1', 42)
+        self.assertIn('In the name', english.description)
+        card, _, view = await bot.panel('quran', '1:1', '1:1', 42, language='Persian')
+        self.assertIn('\u200fمتن آزمایشی', card.description)
+        self.assertIn('Unreviewed', card.author.name)
+        self.assertIn('corrections pending', card.footer.text)
+        select = next(c for c in view.children if isinstance(c, bot.discord.ui.Select))
+        option = next(o for o in select.options if o.value == 'fa')
+        self.assertIn('Unreviewed', option.label)
+        choices = await bot.quran_language_choices(interaction(), 'Farsi')
+        self.assertEqual([c.value for c in choices], ['fa'])
+        self.assertIn('Unreviewed', choices[0].name)
+        it = interaction()
+        await button(view, 'Continue at 1:2').callback(it)
+        changed = it.edit_original_response.await_args.kwargs['embed']
+        self.assertIn('Unreviewed', changed.author.name)
+        self.assertIn('**[1:2]**', changed.description)
+
+    async def test_machine_draft_is_labelled_in_card_and_language_catalog(self):
+        self.install('es', draft_pack('es', machine=True))
+        card, _, _ = await bot.panel('quran', '1:1', '1:1', 42, language='Spanish')
+        self.assertIn('Unreviewed machine translation', card.footer.text)
+        it = interaction()
+        await bot.quran_languages.callback(it)
+        response = it.response.send_message.await_args.kwargs
+        self.assertIn('Español · Unreviewed', response['embed'].description)
+        self.assertIn('Unreviewed editions', [f.name for f in response['embed'].fields])
+        self.assertTrue(response['ephemeral'])
+
+    async def test_draft_status_does_not_bypass_integrity_or_claim_review(self):
+        cases = []
+        for field, value in [('enabled', False), ('approved', True), ('reviewed_by', 'claimed reviewer'),
+                             ('review_status', 'unknown'), ('basis', 'another-translator')]:
+            data = draft_pack()
+            data[field] = value
+            cases.append(data)
+        data = draft_pack()
+        del data['verses']['2:255']
+        cases.append(data)
+        for data in cases:
+            with self.subTest(case=data.get('review_status'), enabled=data.get('enabled')):
+                path = self.install('fa', data)
+                with self.assertRaises(ValueError):
+                    translations.read_pack(path, 'fa')
 
 
 if __name__ == '__main__':

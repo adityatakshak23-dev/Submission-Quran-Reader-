@@ -39,7 +39,7 @@ def passage_text_pages(first, last, arabic=False, transliteration=False, languag
             sections.append((heading, 'subtitle', None))
         verse_text = entry['text']
         if edition.code != 'en':
-            verse_text = discord.utils.escape_markdown(verse_text)
+            verse_text = discord.utils.escape_markdown(verse_text.replace('±', '*'))
         if edition.rtl:
             sections.append((f'**[{ref}]**\n\u200f' + verse_text, 'plain', ref))
         else:
@@ -54,9 +54,9 @@ def passage_text_pages(first, last, arabic=False, transliteration=False, languag
     reached = None
     for text, style, verse in sections:
         if style == 'note':
-            text = text.replace('*', r'\*').replace('_', r'\_')
+            text = text.replace('±', '*').replace('*', r'\*').replace('_', r'\_')
         elif style == 'subtitle':
-            text = text.replace('`', "'")
+            text = text.replace('±', '*').replace('`', "'")
         chunks = []
         while len(text) > 3796:
             cut = text.rfind(' ', 0, 3796)
@@ -126,10 +126,12 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False,
     if kind == 'quran':
         footer = 'English: Rashad Khalifa • Arabic/transliteration: Tanzil.net • Transliteration is a reading aid'
         if language != 'en':
-            embed.set_author(name=edition.label)
+            embed.set_author(name=edition.menu_label)
             embed.url = edition.source_url
             footer = (f'{edition.label}: {edition.translator} • Based on Rashad Khalifa’s English edition'
                       ' • Arabic/transliteration: Tanzil.net')
+            if edition.unreviewed:
+                footer = edition.status_note + ' • ' + footer
         if total > 1: footer += f' • Page {page+1} of {total}'
         embed.set_footer(text=footer)
     else:
@@ -203,7 +205,8 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False,
         if len(translations.catalog()) > 1:
             languages = discord.ui.Select(
                 placeholder='Read in your language (only you can see it)', row=3,
-                options=[discord.SelectOption(label=item.label, value=item.code,
+                options=[discord.SelectOption(label=item.menu_label, value=item.code,
+                                              description=item.status_note,
                                               default=item.code == language)
                          for item in translations.catalog().values()],
             )
@@ -253,7 +256,7 @@ async def on_message(m):
         try: await m.channel.send('Could not display the passage. Check that the reader has Attach Files permission and try again.')
         except discord.HTTPException: pass
 
-@tree.command(name='quran',description='Read verses in an approved language, with Arabic and transliteration.',guild=GUILD)
+@tree.command(name='quran',description='Read verses with Arabic and transliteration; draft languages are labelled.',guild=GUILD)
 @app_commands.describe(verse='Chapter:verse or chapter:first-last, for example 1:1-7',
                        language='Translation language; English by default')
 async def quran(it:discord.Interaction,verse:str,language:str='en'):
@@ -273,7 +276,7 @@ async def quran_language_choices(it: discord.Interaction, current: str):
     if it.guild_id != GUILD.id:
         return []
     query = current.strip().casefold()
-    return [app_commands.Choice(name=item.label, value=item.code)
+    return [app_commands.Choice(name=item.menu_label, value=item.code)
             for item in translations.catalog().values()
             if query in (item.code + ' ' + item.label).casefold()
             or translations.ALIASES.get(query) == item.code][:25]
@@ -284,7 +287,7 @@ async def quran_languages(it: discord.Interaction):
     if it.guild_id != GUILD.id:
         return await it.response.send_message('Use this in Submission.', ephemeral=True)
     available = translations.catalog()
-    ready = '\n'.join(f'• **{item.label}** (`{item.code}`) — {item.translator}'
+    ready = '\n'.join(f'• **{item.menu_label}** (`{item.code}`) — {item.translator}'
                       for item in available.values())
     pending = ', '.join(label for code, (label, _) in translations.LANGUAGES.items()
                         if code not in available)
@@ -292,8 +295,12 @@ async def quran_languages(it: discord.Interaction):
     embed.add_field(name='Read in Discord', value='Use `/quran` and choose a language, or type `Q1:1-7 en`.',
                     inline=False)
     if pending:
-        embed.add_field(name='Awaiting reviewed translation text', value=pending, inline=False)
-    embed.set_footer(text='Non-English editions must be based on Rashad Khalifa’s English translation.')
+        embed.add_field(name='Not installed', value=pending, inline=False)
+    if any(item.unreviewed for item in available.values()):
+        embed.add_field(name='Unreviewed editions', value='These source translations are available now, '
+                        'with corrections pending. Machine translations are identified in the reading card. '
+                        'English remains the default.', inline=False)
+    embed.set_footer(text='Non-English editions are based on Rashad Khalifa’s English translation.')
     await it.response.send_message(embed=embed, ephemeral=True)
 
 INITIAL_GROUPS = (

@@ -46,7 +46,13 @@ class StudyTests(unittest.IsolatedAsyncioTestCase):
         await bot.study_resume.callback(reader)
         card = reader.edit_original_response.await_args.kwargs
         self.assertIn('**[2:255]**', card['embed'].description)
-        self.assertEqual([len(row['components']) for row in card['view'].to_components()], [2, 2, 2])
+        rows = card['view'].to_components()
+        # Installed languages may add a selector after the unchanged study controls.
+        self.assertEqual([len(row['components']) for row in rows[:3]], [2, 2, 2])
+        if len(rows) > 3:
+            self.assertEqual(len(rows), 4)
+            self.assertEqual(len(rows[3]['components']), 1)
+            self.assertEqual(rows[3]['components'][0]['type'], 3)
         await button(card['view'], 'Continue at 2:256').callback(reader)
         new_card = reader.edit_original_response.await_args.kwargs
         self.assertIn('**[2:256]**', new_card['embed'].description)
@@ -133,3 +139,4 @@ class StudyTests(unittest.IsolatedAsyncioTestCase):
         await bot.study_resume.callback(reader)
         view = reader.edit_original_response.await_args.kwargs['view']
         self.assertFalse(button(view, 'Continue at 10:1').disabled)
+

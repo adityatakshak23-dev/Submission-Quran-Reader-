@@ -13,17 +13,17 @@ The reader shows the English text, headings and notes from the bundled edition. 
 
 ## Translation languages
 
-The reader can display complete, reviewed translations based on Rashad Khalifa's English edition directly in Discord. English remains bundled. **This update does not include Italian, Persian, or other new translation texts: those languages are not available until their reviewed packs are installed.**
+The reader displays translations based on Rashad Khalifa's English edition directly in Discord. **English is the default. Persian, French and Spanish are now bundled as unreviewed editions, enabled at the server operator's request so correction work can follow.** Spanish is a machine translation. Their status appears in the language menu, autocomplete, reading-card author and footer. Italian is not yet installed.
 
-Source verification on 25 December 2026 checked all 6,234 English verse records against the supplied PDF, corrected two verse typos and restored a missing chapter-title transliteration. The English footnotes and headings were also checked; see the [English audit](translations/ENGLISH_AUDIT.md) for the comparison method and limits. Italian samples still contain wording problems. Masjid Paris's French 2021 PDF has a confirmed Khalifa basis and a complete verse-number sequence, but has not received a full linguistic review or been cleared for redistribution here. Its 2024 web text is a different edition with damaged labels and wording errors. WikiSubmission labels its Spanish text as unreviewed machine translation. See the [verification findings](translations/VERIFICATION.md) for all sources, including the earlier Persian review. **Italian, French, Spanish and Persian are not installed.**
+Source verification on 25 December 2026 checked all 6,234 English verse records against the supplied PDF, corrected two verse typos and restored a missing chapter-title transliteration. See the [English audit](translations/ENGLISH_AUDIT.md) for its method and limits. The three newly installed editions come from a pinned WikiSubmission source export, with all 6,234 numbered verses, opening formulas, headings and available source footnotes. Their linguistic corrections are deferred; structural validation is not translation certification. See the [installation record](translations/INSTALLATION.md) for exact sources and attribution limits, and the [earlier review](translations/VERIFICATION.md) for candidate findings.
 
-- `/quran_languages` lists installed languages and languages awaiting reviewed text.
-- Once an Italian or Persian pack is installed, use `/quran verse:1:1-7 language:it`, `/quran verse:1:1-7 language:fa`, `Q1:1-7 it`, or `Q1:1-7 fa`.
+- `/quran_languages` lists installed languages, their review status and languages not installed.
+- Use `/quran verse:1:1-7 language:fa` or `Q1:1-7 fa` for Persian; use `fr` for French and `es` for Spanish. `en` selects English. An omitted language keeps English.
 - A language menu appears when at least two editions are installed. It opens a private copy for the person who selects it. Navigation and Arabic/transliteration toggles keep that copy's language.
 - Source translation text, headings, and notes are kept separate from English. Missing or invalid packs cannot silently show English or another translator under the requested language's name.
 - Selecting a language does not save or change the shared study position. Existing host-only save controls remain in effect.
 
-See [translation pack installation](translations/README.md) for the source review requirements and format. The priority order is English, Italian, Persian, Urdu, French, Spanish, Turkish, Indonesian, Hindi, Bengali, German, and Portuguese. Only installed and validated editions appear in autocomplete and the language menu.
+See [translation pack installation](translations/README.md) for the format and review-status rules. Only installed, structurally valid editions appear in autocomplete and the language menu; unreviewed ones are labelled. The installed files work offline and are updated through GitHub rather than changing automatically with an external website.
 
 For visitor voice-channel privacy, see [Discord voice permissions](DISCORD-VOICE-PRIVACY.md). These are server settings and are not changed by deploying the reader.
 
