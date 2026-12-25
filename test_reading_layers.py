@@ -1,4 +1,3 @@
-import ast
 import json
 from pathlib import Path
 import re
@@ -28,18 +27,15 @@ class ReadingTests(unittest.TestCase):
         root=ROOT
         corpus=json.loads((root/'quran_text.json').read_text())
         refs=sorted(corpus,key=lambda r:tuple(map(int,r.split(':'))))
-        tree=ast.parse((root/'bot.py').read_text())
-        function=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='passage_text_pages')
-        ns={'re':re,'refs':refs,'indices':{r:i for i,r in enumerate(refs)},'text_corpus':lambda:corpus,'reading_layers':reading_layers}
-        exec(compile(ast.Module(body=[function],type_ignores=[]),'bot.py','exec'),ns)
-        render=ns['passage_text_pages']
+        from bot import passage_text_pages as render
+        indices = {r: i for i, r in enumerate(refs)}
         for first,last in [('1:1','1:7'),('2:1','2:286'),('9:125','9:127'),('114:1','114:6')]:
             for ar,latin in [(True,True),(True,False),(False,True),(False,False)]:
                 rendered=render(first,last,ar,latin)
                 pages=[text for text, _ in rendered]
                 stops=[stop for _, stop in rendered]
                 self.assertEqual(stops[-1],last)
-                self.assertEqual(stops,sorted(stops,key=ns['indices'].get))
+                self.assertEqual(stops,sorted(stops,key=indices.get))
                 self.assertTrue(pages)
                 self.assertTrue(all(len(p)<=3800 for p in pages))
                 joined='\n'.join(pages)
@@ -49,3 +45,4 @@ class ReadingTests(unittest.TestCase):
                 self.assertIn('**['+last+']**',joined)
 
 if __name__=='__main__':unittest.main()
+

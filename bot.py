@@ -7,7 +7,9 @@ import discord
 from discord import app_commands
 from source import (InputError, refs, indices, parse_reference, reference_label,
                     render_passage, render_appendix, appendix_path, text_corpus)
+from introduction import INTRODUCTION_PATH, INTRODUCTION_PAGES, render_introduction
 import study
+import translations
 
 # Reader display is kept here so older source.py files remain compatible.
 # English chapter names from the bundled edition.
@@ -17,16 +19,17 @@ def chapter_title(first, last):
     chapters = list(dict.fromkeys(r.split(':')[0] for r in refs[indices[first]:indices[last]+1]))
     return ' • '.join(f'Sura {ch}, {CHAPTER_NAMES[int(ch)]}' for ch in chapters)
 
-def passage_text_pages(first, last, arabic=False, transliteration=False):
+def passage_text_pages(first, last, arabic=False, transliteration=False, language='en'):
     """Return each page with the last verse reached by the end of that page."""
-    corpus = text_corpus()
+    edition = translations.edition(language)
+    corpus = edition.verses
     sections = []
     notes = []
     seen = set()
     for ref in refs[indices[first]:indices[last] + 1]:
         entry = corpus[ref]
         heading = entry['heading']
-        if ref.endswith(':1'):
+        if ref.endswith(':1') and edition.code == 'en':
             # Chapter names appear in the card title, not again in its subtitle.
             marker = re.search(r'In the [Nn]ame|No Basmalah|\[Last Sura Revealed\]', heading)
             heading = heading[marker.start():] if marker else ''
@@ -34,7 +37,13 @@ def passage_text_pages(first, last, arabic=False, transliteration=False):
                 sections.append((heading, 'plain', None))
         elif heading:
             sections.append((heading, 'subtitle', None))
-        sections.append((f'**[{ref}]** ' + entry['text'], 'plain', ref))
+        verse_text = entry['text']
+        if edition.code != 'en':
+            verse_text = discord.utils.escape_markdown(verse_text)
+        if edition.rtl:
+            sections.append((f'**[{ref}]**\n\u200f' + verse_text, 'plain', ref))
+        else:
+            sections.append((f'**[{ref}]** ' + verse_text, 'plain', ref))
         for label, value in reading_layers(ref, arabic, transliteration):
             sections.append((f'**{label} [{ref}]**\n' + value, 'plain', None))
         for note in entry['notes']:
@@ -74,6 +83,7 @@ class Reader(discord.Client):
     async def setup_hook(self):
         await asyncio.to_thread(load_layer, 'arabic')
         await asyncio.to_thread(load_layer, 'translit')
+        await asyncio.to_thread(translations.catalog)
         await tree.sync(guild=GUILD)
         print('Quran Reader: Save Quran Study and /study_resume ready. Server:', GUILD.id, flush=True)
 
@@ -85,25 +95,41 @@ async def render(kind, first, last, page):
     async with render_lock:
         if kind == 'quran':
             return await asyncio.to_thread(render_passage, first, last, page)
+        if kind == 'introduction':
+            return await asyncio.to_thread(render_introduction, page)
         return await asyncio.to_thread(render_appendix, first, page)
 
-async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False):
+async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False,language='en'):
     if kind == 'quran':
+        edition = translations.edition(language)
+        language = edition.code
         async with render_lock:
-            pages = await asyncio.to_thread(passage_text_pages, first, last, arabic, transliteration)
+            pages = await asyncio.to_thread(passage_text_pages, first, last, arabic, transliteration, language)
         total = len(pages)
         image = None
     else:
         image,total=await render(kind,first,last,page)
     if page == -1: page = total - 1
-    title=chapter_title(first,last) if kind=='quran' else (f'Appendix {first}' if first is not None else 'Appendix index')
+    if kind == 'quran':
+        title = chapter_title(first, last)
+    elif kind == 'introduction':
+        title = 'Introduction'
+    else:
+        title = f'Appendix {first}' if first is not None else 'Appendix index'
     embed=discord.Embed(title=title,description='Quran: The Final Testament · English')
+    if kind == 'introduction':
+        embed.description = 'Quran: The Final Testament · Rashad Khalifa · English'
     if kind == 'quran':
         embed.description, reached = pages[page]
     else:
         embed.set_image(url='attachment://reading.png')
     if kind == 'quran':
         footer = 'English: Rashad Khalifa • Arabic/transliteration: Tanzil.net • Transliteration is a reading aid'
+        if language != 'en':
+            embed.set_author(name=edition.label)
+            embed.url = edition.source_url
+            footer = (f'{edition.label}: {edition.translator} • Based on Rashad Khalifa’s English edition'
+                      ' • Arabic/transliteration: Tanzil.net')
         if total > 1: footer += f' • Page {page+1} of {total}'
         embed.set_footer(text=footer)
     else:
@@ -132,11 +158,11 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False)
         if kind == 'quran' and delta > 0 and valid:
             button.style = discord.ButtonStyle.primary
         async def move(it, nf=next_first, nl=next_last, np=next_page):
-            if kind == 'appendix' and it.user.id != owner:
-                return await it.response.send_message('Start your own appendix with /appendix.', ephemeral=True)
+            if kind in ('appendix', 'introduction') and it.user.id != owner:
+                return await it.response.send_message(f'Start your own {kind} with /{kind}.', ephemeral=True)
             await it.response.defer()
             try:
-                e,f,w = await panel(kind,nf,nl,owner,np,arabic,transliteration)
+                e,f,w = await panel(kind,nf,nl,owner,np,arabic,transliteration,language)
                 await it.edit_original_response(embed=e,attachments=[f] if f is not None else [],view=w)
                 view.stop()
             except Exception:
@@ -151,7 +177,8 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False)
                 try:
                     e, f, w = await panel(kind, first, last, owner, 0,
                         not arabic if selected == 'Arabic' else arabic,
-                        not transliteration if selected == 'Transliteration' else transliteration)
+                        not transliteration if selected == 'Transliteration' else transliteration,
+                        language)
                     await it.edit_original_response(embed=e, attachments=[], view=w)
                     view.stop()
                 except Exception:
@@ -173,11 +200,35 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False)
         save.callback = save_passage
         view.add_item(save)
         view.add_item(discord.ui.Button(label='Reading sources', row=2, url='https://unitedsubmittersinternational.org/chapter-1'))
-    if kind=='appendix':
+        if len(translations.catalog()) > 1:
+            languages = discord.ui.Select(
+                placeholder='Read in your language (only you can see it)', row=3,
+                options=[discord.SelectOption(label=item.label, value=item.code,
+                                              default=item.code == language)
+                         for item in translations.catalog().values()],
+            )
+
+            async def change_language(it):
+                # Each member gets a private copy; the shared study card stays put.
+                await it.response.defer(ephemeral=True, thinking=True)
+                try:
+                    e, f, w = await panel('quran', first, last, it.user.id, 0,
+                                          arabic, transliteration, languages.values[0])
+                    await it.followup.send(embed=e, view=w, ephemeral=True)
+                except Exception:
+                    logging.exception('Translation selection failed')
+                    await it.followup.send('Could not open that translation. Please try /quran again.',
+                                           ephemeral=True)
+
+            languages.callback = change_language
+            view.add_item(languages)
+    if kind in ('appendix', 'introduction'):
         download=discord.ui.Button(label='Download PDF')
         async def send_pdf(it):
             await it.response.defer(ephemeral=True)
-            await it.followup.send(file=discord.File(appendix_path(first),filename=f'Appendix-{first or "index"}.pdf'),ephemeral=True)
+            path = INTRODUCTION_PATH if kind == 'introduction' else appendix_path(first)
+            filename = 'Quran-Introduction.pdf' if kind == 'introduction' else f'Appendix-{first or "index"}.pdf'
+            await it.followup.send(file=discord.File(path,filename=filename),ephemeral=True)
         download.callback=send_pdf; view.add_item(download)
     return embed,file,view
 
@@ -187,8 +238,13 @@ async def on_message(m):
         return
     if not re.match(r'^[qQ]\s*[0-9]',m.content.strip()):return
     try:
-        first,last=parse_reference(m.content)
-        e,f,w=await panel('quran',first,last,m.author.id)
+        request = m.content.strip()
+        language = 'en'
+        suffix = re.fullmatch(r'(.+?)\s+([A-Za-z]{2})', request)
+        if suffix:
+            request, language = suffix.groups()
+        first,last=parse_reference(request)
+        e,f,w=await panel('quran',first,last,m.author.id,language=language)
         await m.channel.send(embed=e,view=w,**({"file": f} if f is not None else {}))
     except InputError as exc:
         await m.channel.send(str(exc))
@@ -197,16 +253,48 @@ async def on_message(m):
         try: await m.channel.send('Could not display the passage. Check that the reader has Attach Files permission and try again.')
         except discord.HTTPException: pass
 
-@tree.command(name='quran',description='Read verses with English, Arabic, and transliteration.',guild=GUILD)
-@app_commands.describe(verse='Chapter:verse or chapter:first-last, for example 1:1-7')
-async def quran(it:discord.Interaction,verse:str):
+@tree.command(name='quran',description='Read verses in an approved language, with Arabic and transliteration.',guild=GUILD)
+@app_commands.describe(verse='Chapter:verse or chapter:first-last, for example 1:1-7',
+                       language='Translation language; English by default')
+async def quran(it:discord.Interaction,verse:str,language:str='en'):
     if it.guild_id!=GUILD.id:
         return await it.response.send_message('Use this in Submission.',ephemeral=True)
-    try:first,last=parse_reference(verse)
+    try:
+        first,last=parse_reference(verse)
+        language=translations.edition(language).code
     except InputError as exc:return await it.response.send_message(str(exc),ephemeral=True)
     await it.response.defer()
-    e,f,w=await panel('quran',first,last,it.user.id)
+    e,f,w=await panel('quran',first,last,it.user.id,language=language)
     await it.edit_original_response(embed=e,attachments=[f] if f is not None else [],view=w)
+
+
+@quran.autocomplete('language')
+async def quran_language_choices(it: discord.Interaction, current: str):
+    if it.guild_id != GUILD.id:
+        return []
+    query = current.strip().casefold()
+    return [app_commands.Choice(name=item.label, value=item.code)
+            for item in translations.catalog().values()
+            if query in (item.code + ' ' + item.label).casefold()
+            or translations.ALIASES.get(query) == item.code][:25]
+
+
+@tree.command(name='quran_languages', description='See which Quran translations are ready to read.', guild=GUILD)
+async def quran_languages(it: discord.Interaction):
+    if it.guild_id != GUILD.id:
+        return await it.response.send_message('Use this in Submission.', ephemeral=True)
+    available = translations.catalog()
+    ready = '\n'.join(f'• **{item.label}** (`{item.code}`) — {item.translator}'
+                      for item in available.values())
+    pending = ', '.join(label for code, (label, _) in translations.LANGUAGES.items()
+                        if code not in available)
+    embed = discord.Embed(title='Quran languages', description=ready)
+    embed.add_field(name='Read in Discord', value='Use `/quran` and choose a language, or type `Q1:1-7 en`.',
+                    inline=False)
+    if pending:
+        embed.add_field(name='Awaiting reviewed translation text', value=pending, inline=False)
+    embed.set_footer(text='Non-English editions must be based on Rashad Khalifa’s English translation.')
+    await it.response.send_message(embed=embed, ephemeral=True)
 
 INITIAL_GROUPS = (
     ('الم', 'Alef Lam Meem', (2, 3, 29, 30, 31, 32)),
@@ -313,6 +401,20 @@ async def initials_counts(it: discord.Interaction):
         inline=False,
     )
     await it.response.send_message(embed=embed)
+
+
+@tree.command(name='introduction', description='Read Rashad Khalifa’s Introduction to Quran: The Final Testament.', guild=GUILD)
+@app_commands.describe(page='Choose 1–9, or leave blank to start at the beginning')
+async def introduction(it: discord.Interaction, page: app_commands.Range[int, 1, INTRODUCTION_PAGES] = 1):
+    if it.guild_id != GUILD.id:
+        return await it.response.send_message('Use this in Submission.', ephemeral=True)
+    await it.response.defer()
+    try:
+        e, f, w = await panel('introduction', None, None, it.user.id, page - 1)
+        await it.edit_original_response(embed=e, attachments=[f], view=w)
+    except Exception:
+        logging.exception('Introduction request failed')
+        await it.edit_original_response(content='Could not display the Introduction. Please try /introduction again.')
 
 
 @tree.command(name='appendix',description='Read an appendix or see the index of all 38.',guild=GUILD)
@@ -490,5 +592,6 @@ if __name__=='__main__':
     token=os.getenv('DISCORD_TOKEN','').strip()
     if not token:raise SystemExit('Add DISCORD_TOKEN to this Quran Reader service in Railway, then deploy.')
     client.run(token)
+
 
 

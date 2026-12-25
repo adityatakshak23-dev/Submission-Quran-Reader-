@@ -5,10 +5,27 @@
 - `q2:225` or `Q2:225` opens one verse.
 - `q1:1-7` opens a range within one chapter.
 - `/quran verse:1:1-7` reads the same range.
+- `/introduction` opens Rashad Khalifa’s complete nine-page Introduction, with Previous/Next controls and a private PDF download. Use `/introduction page:5` to jump to a page. The pages retain the original edition’s text and layout; see [source details](INTRODUCTION_SOURCE.md).
 - `/appendix number:2` opens Appendix 2 with page navigation and PDF download.
 - `/appendix` opens the index of all 38 appendices.
 
 The reader shows the English text, headings and notes from the bundled edition. Use the Arabic and transliteration buttons to add or hide those lines. Reading controls last an hour or until the reader restarts. Run the command again for a fresh card.
+
+## Translation languages
+
+The reader can display complete, reviewed translations based on Rashad Khalifa's English edition directly in Discord. English remains bundled. **This update does not include Italian, Persian, or other new translation texts: those languages are not available until their reviewed packs are installed.**
+
+Source verification on 25 December 2026 found wording problems in the Italian candidate and confirmed the Rashad Khalifa basis of the named Persian editions. No complete Persian dataset was validated. See the [verification findings](translations/VERIFICATION.md) for what was checked, the source links, and what remains pending.
+
+- `/quran_languages` lists installed languages and languages awaiting reviewed text.
+- Once an Italian or Persian pack is installed, use `/quran verse:1:1-7 language:it`, `/quran verse:1:1-7 language:fa`, `Q1:1-7 it`, or `Q1:1-7 fa`.
+- A language menu appears when at least two editions are installed. It opens a private copy for the person who selects it. Navigation and Arabic/transliteration toggles keep that copy's language.
+- Source translation text, headings, and notes are kept separate from English. Missing or invalid packs cannot silently show English or another translator under the requested language's name.
+- Selecting a language does not save or change the shared study position. Existing host-only save controls remain in effect.
+
+See [translation pack installation](translations/README.md) for the source review requirements and format. The priority order is English, Italian, Persian, Urdu, French, Spanish, Turkish, Indonesian, Hindi, Bengali, German, and Portuguese. Only installed and validated editions appear in autocomplete and the language menu.
+
+For visitor voice-channel privacy, see [Discord voice permissions](DISCORD-VOICE-PRIVACY.md). These are server settings and are not changed by deploying the reader.
 
 ## Grand Quran Study
 
@@ -26,7 +43,7 @@ Server owners, administrators and configured hosts can save. Set `STUDY_HOST_IDS
 
 - Use the existing Quran Reader service and keep its `DISCORD_TOKEN` and `GUILD_ID`. Enable Message Content Intent for q/Q messages.
 - Mount a persistent Railway volume at `/data` on this service or set `READER_DATA_DIR` to its mount path. Run one replica. Keep the existing volume attached across deployments.
-- The bot needs View Channel, Send Messages, Embed Links and Attach Files in the reading chats. Startup syncs the server commands including `/study_resume`.
+- The bot needs View Channel, Send Messages, Embed Links and Attach Files in the reading chats. Startup syncs the server commands including `/study_resume` and `/introduction`. Redeploy/restart the service after updating the code and bundled PDF.
 - Run `python -m unittest` for offline tests. The study tests use temporary storage. To verify a deployment without changing progress, open `Q1:1-7` and check for the button, then run `/study_resume`.
 
 ## Arabic and transliteration (December 2026)
@@ -36,3 +53,4 @@ The display settings stay with the current reading panel as you navigate. Changi
 The Docker build copies the complete source files from the repository root into `reading_sources` and validates their pinned SHA-256 checksums. Runtime reading works entirely from these bundled files, without scripture API calls. The complete Tanzil sources and copyright notices are retained. Arabic is the Tanzil Uthmani reading text, not the Code 19 counting edition. Transliteration is a non-commercial pronunciation aid. The bot removes source HTML emphasis for Discord display. The existing English reference index controls which verses appear (Chapter 9 ends at 127). Source opening Basmalahs remain unchanged.
 
 See the [Tanzil license](https://tanzil.net/docs/Text_License) and [transliteration source](https://tanzil.net/trans/). To change source data, review both files and explicitly update the pinned checksums.
+
