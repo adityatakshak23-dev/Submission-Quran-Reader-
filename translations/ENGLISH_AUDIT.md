@@ -41,4 +41,4 @@ This process does not assert byte-for-byte punctuation identity, certify the ful
 
 ## Software validation
 
-All 25 existing offline tests passed after these corrections (`python -m unittest -v`). The suite checks the Introduction reader, translation pack validation and selection, navigation, reading layers and study progress. Translation fixtures are synthetic test data; passing those tests is not a linguistic review. This release adds no Italian, French, Spanish or Persian pack.
+All 25 existing offline tests passed after these corrections (`python -m unittest -v`). The suite checks the Introduction reader, translation pack validation and selection, navigation, reading layers and study progress. Translation fixtures are synthetic test data; passing those tests is not a linguistic review. This English audit preceded the later [installation of unreviewed Persian, French and Spanish packs](INSTALLATION.md).

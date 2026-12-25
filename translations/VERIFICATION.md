@@ -1,6 +1,6 @@
 # Translation verification — 25 December 2026
 
-The requested scope is translations based on Rashad Khalifa's English **Quran: The Final Testament**, displayed directly inside Discord. The bundled English edition remains the only installed translation. The Introduction is taken from the supplied English PDF; it is separate from the language review.
+The requested scope is translations based on Rashad Khalifa's English **Quran: The Final Testament**, displayed directly inside Discord. This document records the source review before installation. **Following the operator's subsequent instruction to install first and correct later, Persian, French and Spanish are now installed as explicitly unreviewed WikiSubmission source snapshots.** See [INSTALLATION.md](INSTALLATION.md) for the current installed files, sources and limitations. The candidate results below are historical review findings, not the current installation list. The Introduction is taken from the supplied English PDF; it is separate from the language review.
 
 ## Findings
 
@@ -46,10 +46,10 @@ The separate [Submission.ws Spanish reader](https://submission.ws/es/quran) was 
 - [Masjid Tucson front matter](https://www.masjidtucson.org/farsi/Quran/FrontMatter.pdf), PDF page 2: translator, English basis and rights notice. The Persian notice permits noncommercial photocopying/printing and prohibits using altered wording to present another translation. The [online reader's information page](https://www.masjidtucson.org/farsi/QuranTest2/info.html) retains an all-rights-reserved notice. This review does not treat the print allowance as a confirmed permission to redistribute a digital database.
 - [WikiSubmission's Persian work page](https://wikisubmission.org/library/work/quran-the-final-testament-persian) and [rights/credits](https://wikisubmission.org/legal/rights): credit Hamid Saraydarpour; distinguish the text's rights from the site's software license; describe whole, unchanged, credited, free sharing. The [live reader](https://wikisubmission.org/quran/1?t=persian) was checked, but a full local dataset was not obtained. The search tool's extracted PDF text was visibly disordered and was not used to generate a scripture pack.
 
-No complete Italian, French, Spanish or Persian edition received an exhaustive linguistic review. No machine translation, reconstructed missing text, English fallback mislabeled as another language, or synthetic test text has been shipped as scripture.
+No complete Italian, French, Spanish or Persian edition received an exhaustive linguistic review during this source review. The later installation includes Spanish explicitly labelled as an unreviewed machine translation. No reconstructed missing text, English fallback mislabeled as another language, or synthetic test text is shipped as scripture.
 
 ## Activation requirements
 
-Supply a complete, usable edition with attribution and applicable redistribution permission; check its text and reference alignment against the source; then validate the pack using the procedure in [README.md](README.md). Preserve source wording, titles and notes and identify the actual translator. A `reviewed_by` field must state the review performed rather than imply certification that did not occur.
+Supply a complete, usable edition with attribution and applicable redistribution permission; check reference alignment; then validate the pack using [README.md](README.md). The operator has authorized unreviewed editions, so a full linguistic review is no longer an activation prerequisite. Preserve source wording, titles and notes, label pending corrections and attribution honestly, and keep `approved` false until a review is actually completed. A `reviewed_by` field must not imply certification that did not occur.
 
 The 25 offline tests cover the combined bot's Introduction, PDF controls, translation loader and selection, Persian direction marker, navigation, reading layers and study progress. Synthetic translation fixtures test software behavior only; passing tests does not certify a translation.
