@@ -85,7 +85,7 @@ class Reader(discord.Client):
         await asyncio.to_thread(load_layer, 'translit')
         await asyncio.to_thread(translations.catalog)
         await tree.sync(guild=GUILD)
-        print('Quran Reader: Save Quran Study and /study_resume ready. Server:', GUILD.id, flush=True)
+        print('Quran Reader: /q, /quran, /reader_status and /study_resume ready. Server:', GUILD.id, flush=True)
 
 client = Reader(intents=discord.Intents(guilds=True,guild_messages=True,message_content=True),allowed_mentions=NO_MENTIONS)
 tree = app_commands.CommandTree(client)
@@ -235,25 +235,42 @@ async def panel(kind,first,last,owner,page=0,arabic=False,transliteration=False,
         download.callback=send_pdf; view.add_item(download)
     return embed,file,view
 
+def reading_request(value, language='en'):
+    """Accept a language option or a pasted request such as Q1:1-7 fa."""
+    request = value.strip()
+    language = translations.edition(language).code
+    suffix = re.fullmatch(r'(.+?)\s+([A-Za-z]{2})', request)
+    if suffix:
+        request, suffix_language = suffix.groups()
+        suffix_language = translations.edition(suffix_language).code
+        if language != 'en' and language != suffix_language:
+            raise InputError('The verse field and language option select different languages. '
+                             'Remove the language code from the verse field and choose a language.')
+        language = suffix_language
+    first, last = parse_reference(request)
+    return first, last, language
+
+
 @client.event
 async def on_message(m):
     if m.author.bot or m.webhook_id or not m.guild or m.guild.id!=GUILD.id:
         return
-    if not re.match(r'^[qQ]\s*[0-9]',m.content.strip()):return
+    request = m.content.strip()
+    if client.user:
+        request = re.sub(rf'^<@!?{client.user.id}>\s*', '', request)
+    if not re.match(r'^[qQ]\s*[0-9]', request):
+        return
     try:
-        request = m.content.strip()
-        language = 'en'
-        suffix = re.fullmatch(r'(.+?)\s+([A-Za-z]{2})', request)
-        if suffix:
-            request, language = suffix.groups()
-        first,last=parse_reference(request)
+        first, last, language = reading_request(request)
         e,f,w=await panel('quran',first,last,m.author.id,language=language)
         await m.channel.send(embed=e,view=w,**({"file": f} if f is not None else {}))
     except InputError as exc:
         await m.channel.send(str(exc))
+    except discord.Forbidden:
+        logging.warning('Reader lacks permission to answer a Q message in channel %s', m.channel.id)
     except Exception:
         logging.exception('Reader request failed')
-        try: await m.channel.send('Could not display the passage. Check that the reader has Attach Files permission and try again.')
+        try: await m.channel.send('Could not display the passage. Try /q or use /reader_status to check this channel.')
         except discord.HTTPException: pass
 
 @tree.command(name='quran',description='Read verses with Arabic and transliteration; draft languages are labelled.',guild=GUILD)
@@ -263,14 +280,21 @@ async def quran(it:discord.Interaction,verse:str,language:str='en'):
     if it.guild_id!=GUILD.id:
         return await it.response.send_message('Use this in Submission.',ephemeral=True)
     try:
-        first,last=parse_reference(verse)
-        language=translations.edition(language).code
+        first, last, language = reading_request(verse, language)
     except InputError as exc:return await it.response.send_message(str(exc),ephemeral=True)
     await it.response.defer()
     e,f,w=await panel('quran',first,last,it.user.id,language=language)
     await it.edit_original_response(embed=e,attachments=[f] if f is not None else [],view=w)
 
 
+@tree.command(name='q', description='Quick Quran reader: choose a verse and language.', guild=GUILD)
+@app_commands.describe(verse='For example 1:1-7; you can also paste Q1:1-7 fa',
+                       language='Translation language; English by default')
+async def q(it: discord.Interaction, verse: str, language: str = 'en'):
+    await quran.callback(it, verse, language)
+
+
+@q.autocomplete('language')
 @quran.autocomplete('language')
 async def quran_language_choices(it: discord.Interaction, current: str):
     if it.guild_id != GUILD.id:
@@ -280,6 +304,47 @@ async def quran_language_choices(it: discord.Interaction, current: str):
             for item in translations.catalog().values()
             if query in (item.code + ' ' + item.label).casefold()
             or translations.ALIASES.get(query) == item.code][:25]
+
+
+@tree.command(name='reader_status', description='Check why plain Q messages may not work in this channel.', guild=GUILD)
+async def reader_status(it: discord.Interaction):
+    if it.guild_id != GUILD.id:
+        return await it.response.send_message('Use this in Submission.', ephemeral=True)
+    await it.response.defer(ephemeral=True)
+    embed = discord.Embed(title='Quran Reader status', description=(
+        'Use `/q` or `/quran` to read with slash commands. '
+        'Plain `Q` messages also need access to messages in this channel.'))
+    member = it.guild.me if it.guild else None
+    permissions = it.channel.permissions_for(member) if member and it.channel else None
+    if permissions is None:
+        checks = 'Could not determine the bot’s channel permissions.'
+    else:
+        send_permission = ('send_messages_in_threads' if isinstance(it.channel, discord.Thread)
+                           else 'send_messages')
+        checks = '\n'.join(f'{label}: {"Allowed" if getattr(permissions, flag) else "Blocked"}'
+                           for label, flag in [('View Channel', 'view_channel'),
+                                               ('Send Messages', send_permission),
+                                               ('Embed Links', 'embed_links')])
+    embed.add_field(name='Bot permissions in this channel', value=checks, inline=False)
+    access = 'Could not check the app’s Message Content access.'
+    try:
+        app = await asyncio.wait_for(client.application_info(), timeout=5)
+        enabled = app.flags.gateway_message_content or app.flags.gateway_message_content_limited
+        access = ('Message Content access: Enabled' if enabled else
+                  'Message Content access: Not enabled. The app owner needs to check '
+                  'Bot → Privileged Gateway Intents in the Discord Developer Portal.')
+    except (discord.HTTPException, asyncio.TimeoutError):
+        pass
+    embed.add_field(name='Message access', value=access + '\nRequested by the running bot: '
+                    + ('Yes' if client.intents.message_content else 'No'), inline=False)
+    embed.add_field(name='If plain Q is silent', value=(
+        'Try `/q` with verse `1:1-7` and choose a language. '
+        'You can also mention this bot, then type `Q1:1-7 fa`. '
+        'An admin can review any blocked bot permissions above without making the channel public.'),
+        inline=False)
+    revision = os.getenv('RAILWAY_GIT_COMMIT_SHA', '').strip()[:12] or 'q-shortcut-1'
+    embed.set_footer(text=f'Reader version: {revision} · No server settings changed')
+    await it.followup.send(embed=embed, ephemeral=True)
 
 
 @tree.command(name='quran_languages', description='See which Quran translations are ready to read.', guild=GUILD)
@@ -292,7 +357,8 @@ async def quran_languages(it: discord.Interaction):
     pending = ', '.join(label for code, (label, _) in translations.LANGUAGES.items()
                         if code not in available)
     embed = discord.Embed(title='Quran languages', description=ready)
-    embed.add_field(name='Read in Discord', value='Use `/quran` and choose a language, or type `Q1:1-7 en`.',
+    embed.add_field(name='Read in Discord', value='Use `/q` or `/quran`, enter a verse and choose a language. '
+                    'If plain `Q1:1-7 en` is silent, use `/reader_status`.',
                     inline=False)
     if pending:
         embed.add_field(name='Not installed', value=pending, inline=False)
