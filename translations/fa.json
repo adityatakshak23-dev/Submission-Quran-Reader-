@@ -9,9 +9,9 @@
   "translator": "Persian translator credit pending snapshot verification",
   "publisher": "WikiSubmission",
   "machine_translated": false,
-  "edition": "WikiSubmission legacy source snapshot; unreviewed import 2026-12-25",
+  "edition": "WikiSubmission legacy source snapshot with operator-supplied Persian corrections 1:2–1:7 on 2026-12-25; full edition unreviewed",
   "source_url": "https://wikisubmission.org/quran/1?t=persian",
-  "reuse_permission": "WikiSubmission's published rights page permits free, unchanged, credited sharing of hosted Quran texts; original author rights are retained. The source text is preserved, with display formatting only. https://wikisubmission.org/legal/rights",
+  "reuse_permission": "WikiSubmission's published rights page permits free, unchanged, credited sharing of hosted Quran texts; original author rights are retained. The base import preserves source text with display formatting only. https://wikisubmission.org/legal/rights Local replacement text for 1:2–1:7 was supplied and authorized for this bot by the server operator; these replacements are not an upstream publisher revision. See provenance.local_corrections.",
   "provenance": {
     "verse_export": "https://github.com/HadithCritic/QC19/blob/d3f99c5199d2e22807af6ca4a7632a6d5dbe9a37/next/data/sources/submission/ws_quran_text_rows.csv",
     "verse_export_git_sha": "e3dbc9d5e2f47d1675b4eed45eaf030509508216",
@@ -28,6 +28,21 @@
       "Printed note references are used to attach shared notes; English note wording is never substituted.",
       "The source export has a line-separator character within Persian 72:15; its text is preserved across that line break.",
       "Persian uses only the source column named persian; persian_new is a separate edition and is not mixed in."
+    ],
+    "local_corrections": [
+      {
+        "date": "2026-12-25",
+        "source": "Persian wording supplied by the server operator in the correction request",
+        "references": [
+          "1:2",
+          "1:3",
+          "1:4",
+          "1:5",
+          "1:6",
+          "1:7"
+        ],
+        "scope": "Verse text only; wording, punctuation and Unicode retained exactly as supplied. This is not a review of the complete Persian edition."
+      }
     ]
   },
   "verses": {
@@ -46,7 +61,7 @@
       ]
     },
     "1:2": {
-      "text": "ستايش خدای راست، پروردگار عالم.",
+      "text": "ستایش خدا را، پروردگار جهانیان.",
       "heading": "",
       "notes": [
         {
@@ -56,7 +71,7 @@
       ]
     },
     "1:3": {
-      "text": "بخشنده ترين، مهربان ترين.",
+      "text": "بخشنده‏‌ترین، مهربانترین.",
       "heading": "",
       "notes": [
         {
@@ -66,7 +81,7 @@
       ]
     },
     "1:4": {
-      "text": "صاحب اختيار روز داورى.",
+      "text": "مالک روز قضاوت.",
       "heading": "",
       "notes": [
         {
@@ -76,7 +91,7 @@
       ]
     },
     "1:5": {
-      "text": "تنها تو را مى پرستيم؛ تنها از تو يارى مى خواهيم.",
+      "text": "تنها تو را می‌پرستیم؛ تنها از تو یاری می‌جوییم.",
       "heading": "",
       "notes": [
         {
@@ -86,7 +101,7 @@
       ]
     },
     "1:6": {
-      "text": "ما را در راه راست هدايت فرما؛",
+      "text": "ما را در راه راست هدایت فرما؛",
       "heading": "",
       "notes": [
         {
@@ -96,7 +111,7 @@
       ]
     },
     "1:7": {
-      "text": "راه کسانى که به آنها نعمت داده اى؛ نه آنان که سزاوار خشم شدەاند و نه گمراهان.",
+      "text": "راه کسانی که به آنها نعمت داده‌ای؛ نه کسانی که سزاوار غضب شده‏‌اند، و نه گمراهان.",
       "heading": "",
       "notes": [
         {
@@ -34412,4 +34427,3 @@
     }
   }
 }
-

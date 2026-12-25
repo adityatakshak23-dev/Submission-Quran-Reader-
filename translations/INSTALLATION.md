@@ -18,7 +18,13 @@ Each pack has all **6,234 numbered verse references**, exactly matching `locatio
 
 The `persian_new` column is a separate text and is not mixed with `persian`. The site's current credit names Hamid Saraydarpour, but this import has not independently tied that credit to the older column's exact text; the bot explicitly leaves the individual translator credit pending. It does not relabel this snapshot as Laleh's edition.
 
-Source wording is preserved. Import changes are structural: references become JSON keys, chapter titles and opening formulas become headings, and shared notes are attached by their printed reference markers. The extraction interface split a line-separator character within Persian 72:15; the pieces are retained as a line break without replacing words. The source's `±` note marker remains in the stored text and is displayed as an asterisk. Known linguistic defects are not silently corrected in this installation.
+The initial import preserved source wording; subsequent operator-supplied replacements are recorded below. Import changes are structural: references become JSON keys, chapter titles and opening formulas become headings, and shared notes are attached by their printed reference markers. The extraction interface split a line-separator character within Persian 72:15; the pieces are retained as a line break without replacing words. The source's `±` note marker remains in the stored text and is displayed as an asterisk. Known linguistic defects were not silently corrected during the initial import.
+
+## Persian corrections — 25 December 2026
+
+The server operator supplied replacement Persian wording for **1:2–1:7**. Those six verse texts now match the supplied wording exactly, including punctuation and Unicode spacing. They are local operator-supplied replacements, not a revision published by WikiSubmission. The original source attribution is retained, and `fa.json` records this scope in `provenance.local_corrections`.
+
+Verse 1:1, all other verse texts, headings and footnotes are unchanged. The full Persian edition remains **unreviewed**; applying these six supplied replacements does not certify the rest of the translation. No reader code or other language pack is changed by this correction.
 
 ## Behavior and validation
 
