@@ -1,6 +1,6 @@
 # Translation packs
 
-No additional translation text is bundled in this change. Italian and Persian are the first priorities. The language mechanism is ready for reviewed source files; publishing this code alone will not enable those translations.
+English is installed and has been [checked against the supplied edition](ENGLISH_AUDIT.md). No additional translation text is bundled. Italian, French and Spanish were reviewed as source candidates on 25 December 2026; the earlier Persian findings are retained. The language mechanism is ready for reviewed source files; publishing this code alone will not enable those translations.
 
 ## Source selection
 
@@ -12,12 +12,14 @@ Source review updated on 25 December 2026; see [verification findings](VERIFICAT
 - Persian (Hamid Saraydarpour): https://wikisubmission.org/library/work/quran-the-final-testament-persian identifies a separate translator. Its published credits describe translation from Khalifa's English. The complete dataset could not be retrieved reliably for validation. Do not mix it with Laleh's edition or assume the site's software license licenses the translation.
 - Italian: https://submission.ws/it/quran presents a Khalifa-based text, but the sampled wording did not pass review. The visible 1:3 rendering repeats the same Italian adjective for both attributes, and 1:5–6 contain grammatical problems. No replacement wording has been silently inserted.
 - Masjid Tucson's Italian page currently links appendices 4–38, not a complete Italian Quran: https://www.masjidtucson.org/italian/ .
+- French: https://masjidparis.org/coran/ links a 2021 PDF and a different 2024 web edition. The PDF explicitly identifies Khalifa's English as its basis, and all 6,234 numbered verse starts match the expected sequence. Full linguistic/footnote review and permission for digital redistribution here remain pending. The 2024 web edition has damaged verse labels and wording problems and must not be used to fill the PDF's text automatically.
+- Spanish: https://wikisubmission.org/legal/rights credits DeepL and explicitly identifies machine versions as not yet reviewed by a translator. A separate candidate at https://submission.ws/es/quran contains grammatical problems in the samples checked and has no named Spanish translator established by this review. Neither candidate is approved.
 
 These are research candidates, not installed or approved editions. No automatic scripture translation or external fetching happens at runtime.
 
 ## Format and deployment
 
-Create UTF-8 `it.json`, `fa.json`, or a supported language-code file in this directory. Alternatively, keep the files on the existing persistent volume and set `READER_TRANSLATIONS_DIR=/data/translations`. An explicitly configured directory replaces the bundled directory. Restart the reader after adding or changing files; the catalog is cached for the running process.
+Create UTF-8 `it.json`, `fa.json`, `fr.json`, `es.json`, or another supported language-code file in this directory. Alternatively, keep the files on the existing persistent volume and set `READER_TRANSLATIONS_DIR=/data/translations`. An explicitly configured directory replaces the bundled directory. Restart the reader after adding or changing files; the catalog is cached for the running process.
 
 Each pack uses this shape. This example is intentionally incomplete and contains no scripture text; it will be rejected by the loader:
 
